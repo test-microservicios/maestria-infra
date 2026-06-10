@@ -1,0 +1,38 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  infra-validate:
+    # This is a non-runtime infrastructure repo. The "test" and "build"
+    # gates of a service repo are replaced by structural validation
+    # of the docker-compose file plus the jest suite that enforces the
+    # `infra-composition` spec invariants. See test/*.test.js.
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Validate docker-compose (docker compose config)
+        # Syntactic + schema-level validation of the compose file. A green
+        # run here means the network is declared, services resolve, and
+        # the YAML is well-formed. This is the equivalent of `lint` +
+        # `build` for a non-runtime repo.
+        run: docker compose -f docker-compose.yml config -q
+
+      - name: Run structural test suite
+        # Encodes the spec invariants: external network, forbidden
+        # service blocks, postgres:15 + init mount, init SQL creates
+        # 3 DBs, README documents the contract.
+        run: npm test

@@ -1,0 +1,28 @@
+{
+  "name": "maestria-infra",
+  "version": "1.0.0",
+  "description": "Shared local infrastructure for the maestria-* polyrepo platform: PostgreSQL (per-service DBs), RabbitMQ, and MinIO over an external maestria_network.",
+  "private": true,
+  "scripts": {
+    "test": "jest --passWithNoTests",
+    "lint": "echo 'lint: infra config is validated structurally + by `docker compose config`; see test/*.test.js' && exit 0",
+    "build": "echo 'build: infra repo has no application image to build' && exit 0",
+    "validate": "docker compose -f docker-compose.yml config",
+    "up": "docker compose up -d",
+    "down": "docker compose down"
+  },
+  "author": "Pryectomaestria1",
+  "license": "ISC",
+  "devDependencies": {
+    "glob": "^11.0.0",
+    "jest": "^30.4.2",
+    "js-yaml": "^4.1.0",
+    "pg": "^8.21.0"
+  },
+  "jest": {
+    "testEnvironment": "node",
+    "testMatch": [
+      "<rootDir>/test/**/*.test.js"
+    ]
+  }
+}

@@ -1,0 +1,112 @@
+# maestria-infra
+#
+# Shared local infrastructure for the maestria-* polyrepo platform.
+#
+# This compose file is INTENTIONALLY infrastructure-only. It provides:
+#   - PostgreSQL 15 (shared instance, per-service databases provisioned
+#     by postgres/init/*.sql on first boot)
+#   - RabbitMQ 3 (with management plugin)
+#   - MinIO + bucket bootstrap (S3-compatible local media store)
+#   - pgAdmin (tooling profile — bring up with `--profile tooling`)
+#
+# Every service lives in its own polyrepo and joins the EXTERNAL
+# `maestria_network` defined below. That network must be created once on
+# the host before bringing this stack up:
+#
+#   docker network create maestria_network
+#
+# See README.md for the full bootstrap sequence.
+
+services:
+  postgres:
+    image: postgres:15
+    restart: unless-stopped
+    ports:
+      - "5433:5432"
+    environment:
+      POSTGRES_USER: udemy_admin
+      POSTGRES_PASSWORD: udemy_password
+      POSTGRES_DB: udemy_db
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U udemy_admin -d udemy_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks:
+      - maestria_network
+
+  pgadmin:
+    image: dpage/pgadmin4
+    profiles: ["tooling"]
+    restart: unless-stopped
+    ports:
+      - "5050:80"
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@udemy.com
+      PGADMIN_DEFAULT_PASSWORD: admin
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - maestria_network
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    restart: unless-stopped
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - maestria_network
+
+  minio:
+    image: cgr.dev/chainguard/minio:latest
+    restart: unless-stopped
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    environment:
+      MINIO_ROOT_USER: admin
+      MINIO_ROOT_PASSWORD: password123
+    command: server /data --console-address ":9001"
+    volumes:
+      - minio_data:/data
+    networks:
+      - maestria_network
+
+  minio-create-bucket:
+    image: alpine:latest
+    depends_on:
+      minio:
+        condition: service_started
+    networks:
+      - maestria_network
+    entrypoint: >
+      /bin/sh -c "
+      apk add --no-cache curl &&
+      until curl -fsS http://minio:9000/minio/health/live >/dev/null; do
+        sleep 2;
+      done &&
+      curl -s -L -O https://dl.min.io/client/mc/release/linux-amd64/mc &&
+      chmod +x mc &&
+      ./mc alias set myminio http://minio:9000 admin password123 &&
+      ./mc mb myminio/udemy-media --ignore-existing &&
+      ./mc anonymous set public myminio/udemy-media &&
+      echo 'MinIO bucket initialized successfully!'
+      "
+
+volumes:
+  postgres_data:
+  minio_data:
+
+networks:
+  maestria_network:
+    external: true
