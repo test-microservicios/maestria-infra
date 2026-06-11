@@ -11,7 +11,7 @@
     "up": "docker compose up -d",
     "down": "docker compose down"
   },
-  "author": "Pryectomaestria1",
+  "author": "test-microservicios",
   "license": "ISC",
   "devDependencies": {
     "glob": "^11.0.0",
